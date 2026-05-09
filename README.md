@@ -1,43 +1,32 @@
-# Astro Starter Kit: Minimal
+# Wass-Style Barbershop Platform
 
-```sh
-npm create astro@latest -- --template minimal
-```
+This is the multi-branch barbershop web application for **Wass-Style**, built on a modern, edge-native technology stack using **Astro** and **Cloudflare**.
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+## 🚀 Features
+- **Public Customer Flow**: Interactive illustrated map, responsive styling, full booking reservation workflows, and branch details.
+- **Closest Branch Tracking**: Uses the browser's Geolocation API to find the user's nearest branch natively.
+- **Internationalization (i18n)**: Fully supported English (EN) and Amharic (AM) language switching.
+- **Admin Dashboard**: Super admin panel to securely manage branches, team members, portfolios, and reservations.
+- **Employee Portal**: Dedicated barber panel to view upcoming schedules and upload personal portfolio images.
+- **Real-time Notifications**: Automated Telegram bot integration for instantaneous customer booking alerts.
 
-## 🚀 Project Structure
+## 🛠️ Technology Stack
+- **Framework**: [Astro](https://astro.build/) (Server-Side Rendering enabled)
+- **Styling**: Tailwind CSS
+- **Edge Runtime**: Cloudflare Pages / Workers
+- **Database**: Cloudflare D1 (SQLite)
+- **Object Storage**: Cloudflare R2 (for branch and portfolio images)
+- **Auth**: Custom edge-native JWT implementation 
 
-Inside of your Astro project, you'll see the following folders and files:
+## 🧞 Local Development
 
-```text
-/
-├── public/
-├── src/
-│   └── pages/
-│       └── index.astro
-└── package.json
-```
-
-Astro looks for `.astro` or `.md` files in the `src/pages/` directory. Each page is exposed as a route based on its file name.
-
-There's nothing special about `src/components/`, but that's where we like to put any Astro/React/Vue/Svelte/Preact components.
-
-Any static assets, like images, can be placed in the `public/` directory.
-
-## 🧞 Commands
-
-All commands are run from the root of the project, from a terminal:
+All commands are run from the root of the project:
 
 | Command                   | Action                                           |
 | :------------------------ | :----------------------------------------------- |
 | `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
+| `npm run dev`             | Starts local dev server at `localhost:4321` with local D1 database simulated. |
+| `npm run build`           | Builds the production site.                      |
+| `npm run preview`         | Preview your build locally before deploying.     |
 
-## 👀 Want to learn more?
-
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+> **Note:** The project utilizes the `@astrojs/cloudflare` adapter in `entrypointResolution: "auto"` mode, heavily relying on Cloudflare bindings (`env.DB` and `env.IMAGES_BUCKET`).
