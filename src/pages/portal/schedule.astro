@@ -1,0 +1,128 @@
+---
+import PortalLayout from '../../layouts/PortalLayout.astro';
+
+const user = Astro.locals.user;
+if (!user) {
+  return Astro.redirect('/admin/login');
+}
+
+const runtime = (Astro.locals as any).runtime;
+const DB = runtime.env.DB;
+
+// Fetch all reservations for this specific employee
+const { results: reservations } = await DB.prepare(`
+  SELECT r.*, b.name_en as branch_name, s.name_en as service_name
+  FROM reservations r
+  JOIN branches b ON r.branch_id = b.id
+  JOIN services s ON r.service_id = s.id
+  WHERE r.employee_id = ?
+  ORDER BY r.appointment_datetime DESC
+  LIMIT 100
+`).bind(user.id).all();
+
+// Group reservations by date for a better UI experience
+const groupedReservations = reservations.reduce((groups: any, res: any) => {
+  const date = new Date(res.appointment_datetime).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  if (!groups[date]) groups[date] = [];
+  groups[date].push(res);
+  return groups;
+}, {});
+---
+
+<PortalLayout title="My Schedule">
+	<div class="mb-8 overflow-hidden">
+		<h3 class="text-xl font-bold text-slate-900 mb-6 font-display tracking-tight">Your Upcoming & Past Sessions</h3>
+
+		<div class="space-y-12">
+			{Object.entries(groupedReservations).map(([date, items]: [string, any]) => (
+				<section class="animate-in fade-in slide-in-from-bottom-2 duration-500">
+					<div class="flex items-center gap-4 mb-4">
+						<h4 class="text-xs font-extrabold text-amber-600 uppercase tracking-widest">{date}</h4>
+						<div class="h-px flex-1 bg-slate-100"></div>
+					</div>
+					<div class="space-y-3">
+						{items.map((res: any) => (
+							<div class={`bg-white border p-6 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:shadow-soft transition-all duration-300 ${
+								res.status === 'cancelled' ? 'opacity-60 border-slate-100 bg-slate-50/50' : 'border-slate-100'
+							}`}>
+								<div class="flex items-center gap-6">
+									<div class="text-center min-w-[60px]">
+										<div class="text-lg font-bold text-slate-800">{new Date(res.appointment_datetime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+										<div class="text-[10px] uppercase font-bold tracking-widest text-slate-400">Time</div>
+									</div>
+									<div class="h-10 w-px bg-slate-100 hidden md:block"></div>
+									<div>
+										<div class="font-bold text-slate-900 text-lg group-hover:text-amber-600 transition-colors uppercase tracking-tight">{res.customer_name}</div>
+										<div class="flex items-center gap-3 text-slate-500 text-sm mt-0.5">
+											<span class="font-semibold text-slate-700">{res.service_name}</span>
+											<span class="text-slate-300">•</span>
+											<span>{res.customer_phone}</span>
+										</div>
+									</div>
+								</div>
+
+								<div class="flex items-center gap-4 w-full md:w-auto justify-between border-t md:border-none pt-4 md:pt-0">
+									<span class={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter ${
+										res.status === 'confirmed' ? 'bg-emerald-100 text-emerald-600' :
+										res.status === 'pending' ? 'bg-amber-100 text-amber-600' :
+										res.status === 'cancelled' ? 'bg-slate-200 text-slate-500' :
+										'bg-blue-100 text-blue-600'
+									}`}>
+										{res.status}
+									</span>
+									
+									<div class="flex gap-2">
+										{res.status === 'confirmed' && (
+											<button 
+												class="update-status bg-slate-900 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-soft hover:shadow-md transition-all active:scale-[0.98]"
+												data-id={res.id}
+												data-status="completed"
+											>
+												Mark Finished
+											</button>
+										)}
+										<button class="p-2 text-slate-400 hover:text-slate-900 transition-colors border border-slate-100 rounded-xl" title="View Details">
+											📋
+										</button>
+									</div>
+								</div>
+							</div>
+						))}
+					</div>
+				</section>
+			))}
+			
+			{Object.keys(groupedReservations).length === 0 && (
+				<div class="text-center py-20 bg-white border border-dashed border-slate-200 rounded-3xl">
+					<div class="text-5xl mb-4 grayscale filter">📅</div>
+					<p class="text-slate-400 text-lg font-medium italic">No reservations booked for you yet.</p>
+					<p class="text-slate-400 text-sm mt-1">Check back later or invite customers to book you!</p>
+				</div>
+			)}
+		</div>
+	</div>
+</PortalLayout>
+
+<script>
+	// Handle status updates
+	document.querySelectorAll('.update-status').forEach(btn => {
+		btn.addEventListener('click', async () => {
+			const id = btn.getAttribute('data-id');
+			const status = btn.getAttribute('data-status');
+			
+			const res = await fetch(`/api/reservations/${id}`, {
+				method: 'PUT',
+				body: JSON.stringify({ status }),
+				headers: { 'Content-Type': 'application/json' }
+			});
+
+			if (res.ok) window.location.reload();
+		});
+	});
+</script>
+
+<style>
+	.shadow-soft {
+		box-shadow: 0 4px 14px 0 rgba(0, 0, 0, 0.05);
+	}
+</style>

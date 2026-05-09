@@ -1,0 +1,220 @@
+---
+import PortalLayout from '../../layouts/PortalLayout.astro';
+
+const user = Astro.locals.user;
+if (!user) {
+  return Astro.redirect('/admin/login');
+}
+
+const runtime = (Astro.locals as any).runtime;
+const DB = runtime.env.DB;
+
+// Fetch all portfolio images for this employee
+const { results: images } = await DB.prepare('SELECT * FROM employee_portfolio_images WHERE employee_id = ? ORDER BY created_at DESC').bind(user.id).all();
+---
+
+<PortalLayout title="My Portfolio">
+	<div class="mb-10 flex justify-between items-end">
+		<div>
+			<h3 class="text-xl font-bold text-slate-900 mb-1">Showcase Your Craft</h3>
+			<p class="text-slate-500 text-sm">Upload high-quality photos of your best cuts to attract more clients.</p>
+		</div>
+		<button id="openUploadBtn" class="bg-slate-900 text-white px-6 py-2.5 rounded-xl text-sm font-bold shadow-soft hover:shadow-xl transition-all transform hover:-translate-y-0.5 active:scale-[0.98]">
+			+ Add New Photo
+		</button>
+	</div>
+
+	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+		{images.map((img: any) => (
+			<div class="group bg-white rounded-2xl overflow-hidden border border-slate-100 shadow-sm hover:shadow-xl transition-all duration-300 animate-in fade-in zoom-in">
+				<div class="aspect-square overflow-hidden relative">
+					<img src={img.image_url} alt={img.description} class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+					<div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
+						<button class="delete-img p-2 bg-white/10 backdrop-blur-md rounded-full text-white hover:bg-red-500 hover:scale-110 transition-all" data-id={img.id} title="Delete photo">
+							🗑️
+						</button>
+					</div>
+				</div>
+				{img.description && (
+					<div class="p-4">
+						<p class="text-xs text-slate-500 line-clamp-2 italic font-medium">"{img.description}"</p>
+					</div>
+				)}
+			</div>
+		))}
+		
+		{images.length === 0 && (
+			<label for="imageInput" class="col-span-full border-2 border-dashed border-slate-200 rounded-3xl p-20 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 hover:border-slate-300 transition-all">
+				<div class="text-5xl mb-4 group-hover:bounce">📸</div>
+				<p class="text-slate-400 font-bold">Your portfolio is empty</p>
+				<p class="text-slate-400 text-sm mt-1">Click to upload your first professional photo</p>
+			</label>
+		)}
+	</div>
+
+	<!-- Upload Modal -->
+	<div id="uploadModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+		<div class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-300">
+			<div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+				<h4 class="text-xl font-bold text-slate-900">Upload to Portfolio</h4>
+				<button id="closeModal" class="text-slate-400 hover:text-slate-900 transition-colors text-2xl">&times;</button>
+			</div>
+			
+			<div class="p-8 space-y-6">
+				<div id="dropZone" class="border-2 border-dashed border-slate-200 rounded-2xl p-10 text-center hover:bg-slate-50 hover:border-amber-400 transition-all cursor-pointer relative overflow-hidden group">
+					<div id="previewContainer" class="hidden absolute inset-0 bg-white">
+						<img id="imagePreview" src="" class="w-full h-full object-cover" />
+						<div class="absolute inset-0 bg-black/20 group-hover:bg-black/40 transition-colors flex items-center justify-center text-white font-bold opacity-0 group-hover:opacity-100 uppercase tracking-widest text-xs">Tap to change</div>
+					</div>
+					<div id="uploadPrompt" class="space-y-2">
+						<div class="text-4xl">📤</div>
+						<p class="text-sm font-bold text-slate-600">Click or drag image here</p>
+						<p class="text-[10px] text-slate-400 uppercase tracking-widest">JPG, PNG, WebP allowed</p>
+					</div>
+					<input type="file" id="imageInput" accept="image/*" class="hidden" />
+				</div>
+
+				<div class="space-y-2">
+					<label class="block text-sm font-bold text-slate-700">Short Description (optional)</label>
+					<input type="text" id="description" placeholder="e.g. Sharp mid-fade with beard lineup" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-amber-400/20 focus:border-amber-400 transition-all font-medium" />
+				</div>
+
+				<div id="uploadStatus" class="hidden text-center p-3 rounded-xl animate-in fade-in"></div>
+
+				<button id="startUploadBtn" class="w-full bg-slate-900 text-white py-4 rounded-2xl font-bold shadow-soft hover:shadow-xl transition-all transform hover:-translate-y-0.5 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed">
+					Confirm and Upload
+				</button>
+			</div>
+		</div>
+	</div>
+</PortalLayout>
+
+<script>
+	const modal = document.getElementById('uploadModal');
+	const openBtn = document.getElementById('openUploadBtn');
+	const closeBtn = document.getElementById('closeModal');
+	const dropZone = document.getElementById('dropZone');
+	const imageInput = document.getElementById('imageInput') as HTMLInputElement;
+	const previewContainer = document.getElementById('previewContainer');
+	const imagePreview = document.getElementById('imagePreview') as HTMLImageElement;
+	const uploadPrompt = document.getElementById('uploadPrompt');
+	const descriptionInput = document.getElementById('description') as HTMLInputElement;
+	const uploadBtn = document.getElementById('startUploadBtn') as HTMLButtonElement;
+	const statusEl = document.getElementById('uploadStatus');
+
+	let selectedFile: File | null = null;
+
+	function toggleModal(show: boolean) {
+		modal?.classList.toggle('hidden', !show);
+		if (!show) resetUpload();
+	}
+
+	function resetUpload() {
+		selectedFile = null;
+		imageInput.value = '';
+		descriptionInput.value = '';
+		imagePreview.src = '';
+		previewContainer?.classList.add('hidden');
+		uploadPrompt?.classList.remove('hidden');
+		statusEl?.classList.add('hidden');
+		uploadBtn.disabled = false;
+		uploadBtn.textContent = 'Confirm and Upload';
+	}
+
+	openBtn?.addEventListener('click', () => toggleModal(true));
+	closeBtn?.addEventListener('click', () => toggleModal(false));
+
+	dropZone?.addEventListener('click', () => imageInput.click());
+
+	imageInput.addEventListener('change', (e) => {
+		const file = (e.target as HTMLInputElement).files?.[0];
+		if (file) handleFileSelect(file);
+	});
+
+	function handleFileSelect(file: File) {
+		selectedFile = file;
+		const reader = new FileReader();
+		reader.onload = (e) => {
+			imagePreview.src = e.target?.result as string;
+			previewContainer?.classList.remove('hidden');
+			uploadPrompt?.classList.add('hidden');
+		};
+		reader.readAsDataURL(file);
+	}
+
+	uploadBtn.addEventListener('click', async () => {
+		if (!selectedFile) return;
+
+		uploadBtn.disabled = true;
+		uploadBtn.textContent = 'Uploading...';
+		statusEl?.classList.add('hidden');
+
+		try {
+			// 1. Upload to R2 via API
+			const formData = new FormData();
+			formData.append('image', selectedFile);
+
+			const uploadRes = await fetch('/api/upload/image', {
+				method: 'POST',
+				body: formData
+			});
+
+			const uploadResult = await uploadRes.json();
+			if (!uploadRes.ok) throw new Error(uploadResult.error || 'Upload to R2 failed');
+
+			// 2. Save record to D1 via API
+			const dbRes = await fetch('/api/employees/portfolio', {
+				method: 'POST',
+				body: JSON.stringify({
+					image_url: uploadResult.url,
+					r2_key: uploadResult.key,
+					description: descriptionInput.value
+				}),
+				headers: { 'Content-Type': 'application/json' }
+			});
+
+			if (dbRes.ok) {
+				window.location.reload();
+			} else {
+				const dbResult = await dbRes.json();
+				throw new Error(dbResult.error || 'Failed to save to database');
+			}
+		} catch (err: any) {
+			statusEl!.textContent = err.message;
+			statusEl!.className = 'text-red-500 bg-red-50 p-3 rounded-xl block border border-red-100 font-bold text-sm';
+			statusEl!.classList.remove('hidden');
+			uploadBtn.disabled = false;
+			uploadBtn.textContent = 'Try Again';
+		}
+	});
+
+	// Deletion logic
+	document.querySelectorAll('.delete-img').forEach(btn => {
+		btn.addEventListener('click', async (e) => {
+			e.stopPropagation();
+			if (confirm('Permanently delete this photo from your portfolio?')) {
+				const id = btn.getAttribute('data-id');
+				const res = await fetch(`/api/employees/portfolio/${id}`, { method: 'DELETE' });
+				if (res.ok) {
+					// Add a localized fade out animation before reload for premium feel
+					(btn.closest('.group') as HTMLElement).style.opacity = '0';
+					(btn.closest('.group') as HTMLElement).style.transform = 'scale(0.9)';
+					setTimeout(() => window.location.reload(), 300);
+				}
+			}
+		});
+	});
+</script>
+
+<style>
+	.shadow-soft {
+		box-shadow: 0 4px 14px 0 rgba(0, 0, 0, 0.05);
+	}
+	.bounce {
+		animation: bounce 0.4s ease infinite;
+	}
+	@keyframes bounce {
+		0%, 100% { transform: translateY(0); }
+		50% { transform: translateY(-5px); }
+	}
+</style>

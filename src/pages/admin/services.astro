@@ -1,0 +1,243 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const user = Astro.locals.user;
+if (!user || user.role !== 'super_admin') {
+  return Astro.redirect('/admin/login');
+}
+
+const runtime = (Astro.locals as any).runtime;
+const DB = runtime.env.DB;
+
+// Fetch all services and branches for the dropdown
+const [servicesResult, branchesResult] = await Promise.all([
+  DB.prepare(`
+    SELECT s.*, b.name_en as branch_name 
+    FROM services s 
+    JOIN branches b ON s.branch_id = b.id 
+    ORDER BY b.name_en ASC, s.name_en ASC
+  `).all(),
+  DB.prepare('SELECT id, name_en FROM branches ORDER BY name_en ASC').all()
+]);
+
+const services = servicesResult.results;
+const branches = branchesResult.results;
+---
+
+<AdminLayout title="Manage Services">
+	<div class="mb-8 flex justify-between items-end">
+		<div>
+			<p class="text-slate-500 text-sm mb-1">Define the offerings and pricing for each branch location.</p>
+			<h3 class="text-xl font-bold text-slate-900">Service Catalog</h3>
+		</div>
+		<button id="openAddModal" class="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2.5 rounded-lg text-sm font-bold shadow-lg shadow-emerald-600/20 transition-all flex items-center gap-2">
+			<span>+</span> Add New Service
+		</button>
+	</div>
+
+	<div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+		<div class="overflow-x-auto">
+			<table class="w-full text-left text-sm">
+				<thead class="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-widest font-bold">
+					<tr>
+						<th class="px-6 py-4">Branch</th>
+						<th class="px-6 py-4">Service Name</th>
+						<th class="px-6 py-4">Price (ETB)</th>
+						<th class="px-6 py-4">Duration</th>
+						<th class="px-6 py-4 text-center">Status</th>
+						<th class="px-6 py-4 text-right">Actions</th>
+					</tr>
+				</thead>
+				<tbody class="divide-y divide-slate-50">
+					{services.map((svc: any) => (
+						<tr class="hover:bg-slate-50/50 transition-colors group">
+							<td class="px-6 py-4 font-semibold text-slate-500">
+								{svc.branch_name}
+							</td>
+							<td class="px-6 py-4">
+								<div class="font-bold text-slate-900">{svc.name_en}</div>
+								<div class="text-[10px] text-slate-400 mt-0.5">{svc.name_am}</div>
+							</td>
+							<td class="px-6 py-4 font-mono text-slate-700">
+								{svc.price_etb} ETB
+							</td>
+							<td class="px-6 py-4 text-slate-600">
+								{svc.duration_minutes} min
+							</td>
+							<td class="px-6 py-4 text-center">
+								<span class={`px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter ${
+									svc.is_active === 1 ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400'
+								}`}>
+									{svc.is_active === 1 ? 'Active' : 'Inactive'}
+								</span>
+							</td>
+							<td class="px-6 py-4 text-right">
+								<div class="flex justify-end gap-2">
+									<button class="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-all rounded-lg edit-service" data-svc={JSON.stringify(svc)}>
+										✏️
+									</button>
+									<button class="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 transition-all rounded-lg delete-service" data-id={svc.id}>
+										🗑️
+									</button>
+								</div>
+							</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</div>
+	</div>
+
+	<!-- Add/Edit Service Modal -->
+	<div id="serviceModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+		<div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-300">
+			<div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+				<h4 id="modalTitle" class="text-xl font-bold text-slate-900">Add New Service</h4>
+				<button id="closeModal" class="text-slate-400 hover:text-slate-900 transition-colors text-2xl">&times;</button>
+			</div>
+			
+			<form id="serviceForm" class="p-6 space-y-4">
+				<input type="hidden" name="id" id="svcId" />
+				
+				<div>
+					<label class="block text-sm font-semibold text-slate-700 mb-1">Target Branch</label>
+					<select name="branch_id" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all">
+						{branches.map((b: any) => (
+							<option value={b.id}>{b.name_en}</option>
+						))}
+					</select>
+				</div>
+				
+				<div class="grid grid-cols-2 gap-4">
+					<div>
+						<label class="block text-sm font-semibold text-slate-700 mb-1">Name (English)</label>
+						<input type="text" name="name_en" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+					</div>
+					<div>
+						<label class="block text-sm font-semibold text-slate-700 mb-1">Name (Amharic)</label>
+						<input type="text" name="name_am" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+					</div>
+				</div>
+
+				<div class="grid grid-cols-2 gap-4">
+					<div>
+						<label class="block text-sm font-semibold text-slate-700 mb-1">Price (ETB)</label>
+						<input type="number" name="price_etb" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+					</div>
+					<div>
+						<label class="block text-sm font-semibold text-slate-700 mb-1">Duration (Minutes)</label>
+						<input type="number" name="duration_minutes" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+					</div>
+				</div>
+
+				<div id="serviceStatusField" class="hidden">
+					<label class="flex items-center gap-2 cursor-pointer">
+						<input type="checkbox" name="is_active" value="1" checked class="w-4 h-4 text-emerald-600 bg-slate-100 border-slate-300 rounded focus:ring-emerald-500">
+						<span class="text-sm font-semibold text-slate-700">Active and available for booking</span>
+					</label>
+				</div>
+
+				<div id="errorMessage" class="hidden text-red-500 text-xs bg-red-50 p-3 rounded-lg border border-red-100 italic"></div>
+				
+				<div class="pt-6 flex justify-end gap-3">
+					<button type="button" id="cancelModal" class="px-6 py-2.5 text-sm font-bold text-slate-500 hover:text-slate-900 transition-colors">Cancel</button>
+					<button type="submit" id="submitBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-2.5 rounded-lg text-sm font-bold shadow-lg shadow-emerald-600/20 transition-all">Save Service</button>
+				</div>
+			</form>
+		</div>
+	</div>
+</AdminLayout>
+
+<script>
+	const modal = document.getElementById('serviceModal');
+	const form = document.getElementById('serviceForm') as HTMLFormElement;
+	const openBtn = document.getElementById('openAddModal');
+	const closeBtn = document.getElementById('closeModal');
+	const cancelBtn = document.getElementById('cancelModal');
+	const titleEl = document.getElementById('modalTitle');
+	const errorEl = document.getElementById('errorMessage');
+	const statusField = document.getElementById('serviceStatusField');
+
+	function toggleModal(show: boolean) {
+		modal?.classList.toggle('hidden', !show);
+		errorEl?.classList.add('hidden');
+		if (!show) {
+			form.reset();
+			statusField?.classList.add('hidden');
+		}
+	}
+
+	openBtn?.addEventListener('click', () => {
+		titleEl.textContent = 'Add New Service';
+		(document.getElementById('svcId') as HTMLInputElement).value = '';
+		toggleModal(true);
+	});
+
+	closeBtn?.addEventListener('click', () => toggleModal(false));
+	cancelBtn?.addEventListener('click', () => toggleModal(false));
+
+	// Edit Service
+	document.querySelectorAll('.edit-service').forEach(btn => {
+		btn.addEventListener('click', () => {
+			const svc = JSON.parse(btn.getAttribute('data-svc') || '{}');
+			titleEl.textContent = 'Edit Service: ' + svc.name_en;
+			
+			(document.getElementById('svcId') as HTMLInputElement).value = svc.id;
+			(form.querySelector('[name="branch_id"]') as HTMLSelectElement).value = svc.branch_id;
+			(form.querySelector('[name="name_en"]') as HTMLInputElement).value = svc.name_en;
+			(form.querySelector('[name="name_am"]') as HTMLInputElement).value = svc.name_am;
+			(form.querySelector('[name="price_etb"]') as HTMLInputElement).value = svc.price_etb;
+			(form.querySelector('[name="duration_minutes"]') as HTMLInputElement).value = svc.duration_minutes || '';
+			
+			const activeCheckbox = form.querySelector('[name="is_active"]') as HTMLInputElement;
+			if (activeCheckbox) activeCheckbox.checked = svc.is_active === 1;
+			
+			statusField?.classList.remove('hidden');
+			toggleModal(true);
+		});
+	});
+
+	// Save Service
+	form?.addEventListener('submit', async (e) => {
+		e.preventDefault();
+		const formData = new FormData(form);
+		const data = Object.fromEntries(formData);
+		const id = data.id;
+
+		// Ensure boolean logic for checkbox
+		data.is_active = formData.get('is_active') ? 1 : 0;
+
+		const method = id ? 'PUT' : 'POST';
+		const url = id ? `/api/services/${id}` : '/api/services';
+
+		try {
+			const res = await fetch(url, {
+				method,
+				body: JSON.stringify(data),
+				headers: { 'Content-Type': 'application/json' }
+			});
+
+			const result = await res.json();
+			if (res.ok) {
+				window.location.reload();
+			} else {
+				errorEl.textContent = result.error || 'Operation failed';
+				errorEl.classList.remove('hidden');
+			}
+		} catch (err) {
+			errorEl.textContent = 'An unexpected error occurred';
+			errorEl.classList.remove('hidden');
+		}
+	});
+
+	// Deactivate Service
+	document.querySelectorAll('.delete-service').forEach(btn => {
+		btn.addEventListener('click', async () => {
+			if (confirm('Are you sure you want to delete/deactivate this service?')) {
+				const id = btn.getAttribute('data-id');
+				const res = await fetch(`/api/services/${id}`, { method: 'DELETE' });
+				if (res.ok) window.location.reload();
+			}
+		});
+	});
+</script>

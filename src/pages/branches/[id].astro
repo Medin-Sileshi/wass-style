@@ -1,0 +1,211 @@
+---
+import MainLayout from '../../layouts/MainLayout.astro';
+import { getLangFromUrl, useTranslations } from '../../utils/i18n';
+
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+
+const { id } = Astro.params;
+const runtime = (Astro.locals as any).runtime;
+const DB = runtime.env.DB;
+
+// Fetch Branch
+const branch = await DB.prepare('SELECT * FROM branches WHERE id = ?').bind(id).first();
+if (!branch) return Astro.redirect('/404');
+
+// Fetch Active Employees for this branch
+const { results: employees } = await DB.prepare(`
+  SELECT id, full_name, title, specialties, bio_en, headshot_url 
+  FROM employees 
+  WHERE branch_id = ? AND is_active = 1
+`).bind(id).all();
+
+// Fetch Services
+const { results: services } = await DB.prepare('SELECT * FROM services WHERE branch_id = ? AND is_active = 1').bind(id).all();
+
+// Fetch Portfolios for these employees
+const { results: portfolios } = await DB.prepare(`
+  SELECT * FROM employee_portfolio_images 
+  WHERE employee_id IN (SELECT id FROM employees WHERE branch_id = ?)
+  ORDER BY created_at DESC
+`).bind(id).all();
+
+// Fetch Branch Photos (interior + exterior)
+const { results: branchPhotos } = await DB.prepare(
+  'SELECT * FROM branch_photos WHERE branch_id = ? ORDER BY display_order ASC, created_at ASC'
+).bind(id).all();
+
+const interiorPhotos = (branchPhotos as any[]).filter(p => p.type === 'interior');
+const exteriorPhoto = (branchPhotos as any[]).find(p => p.type === 'exterior');
+
+// Group portfolios by employee_id
+const empPortfolios: Record<number, any[]> = {};
+portfolios.forEach((p: any) => {
+  if (!empPortfolios[p.employee_id]) empPortfolios[p.employee_id] = [];
+  empPortfolios[p.employee_id].push(p);
+});
+---
+
+<MainLayout title={branch.name_en}>
+	<!-- Branch Hero -->
+	<section class="pt-32 pb-20 bg-[#0c0c0c] border-b border-white/5 relative overflow-hidden">
+        <div class="absolute inset-0 z-0">
+            {exteriorPhoto ? (
+                <img src={exteriorPhoto.url} alt={branch.name_en} class="w-full h-full object-cover opacity-30" />
+            ) : (
+                <div class="absolute inset-0 bg-[#0c0c0c]"></div>
+            )}
+            <div class="absolute inset-0 bg-gradient-to-t from-[#0c0c0c] via-[#0c0c0c]/80 to-transparent"></div>
+        </div>
+		<div class="max-w-7xl mx-auto px-6 relative z-10">
+			<ol class="flex items-center space-x-2 text-xs font-bold text-slate-500 uppercase tracking-widest mb-6">
+                <li><a href={`/?lang=${lang}`} class="hover:text-amber-400 transition-colors">{t('nav.home')}</a></li>
+                <li>/</li>
+                <li class="text-amber-400">{t('nav.branches')}</li>
+            </ol>
+            
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-8">
+                <div class="animate-in fade-in slide-in-from-bottom-4 duration-500">
+                    <h1 class="text-5xl md:text-7xl font-black tracking-tighter text-white uppercase mb-4">{lang === 'am' && branch.name_am ? branch.name_am : branch.name_en}</h1>
+                    <p class="text-lg text-slate-400 flex items-center gap-3">
+                        <span class="text-amber-400">📍</span> {lang === 'am' && branch.address_am ? branch.address_am : branch.address_en}
+                    </p>
+                    <p class="text-sm text-slate-500 flex items-center gap-3 mt-2">
+                        <span class="text-amber-400">📞</span> {branch.phone_number} {branch.whatsapp_number && `| 💬 ${branch.whatsapp_number}`}
+                    </p>
+                </div>
+                {branch.reservations_enabled === 1 && (
+                    <a href={`/book?branch=${branch.id}&lang=${lang}`} class="mt-4 md:mt-0 bg-amber-400 hover:bg-amber-300 text-black px-10 py-4 rounded-xl text-lg font-black shadow-xl shadow-amber-400/20 transition-all transform hover:scale-105 active:scale-95 animate-in fade-in slide-in-from-right-4 duration-700">
+                        {t('branch.bookBranch')}
+                    </a>
+                )}
+            </div>
+		</div>
+	</section>
+
+	<!-- Interior Photo Gallery (only shown if photos exist) -->
+	{interiorPhotos.length > 0 && (
+		<section class="py-16 bg-[#111]">
+			<div class="max-w-7xl mx-auto px-6">
+				<h2 class="text-xs font-bold text-slate-500 uppercase tracking-[0.4em] mb-3">Inside The Shop</h2>
+				<h3 class="text-3xl font-extrabold tracking-tighter text-white mb-10">Gallery</h3>
+				<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+					{interiorPhotos.map((photo: any) => (
+						<div class="group aspect-square rounded-2xl overflow-hidden relative cursor-pointer">
+							<img
+								src={photo.url}
+								alt={`${branch.name_en} interior`}
+								class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+								loading="lazy"
+							/>
+							<div class="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+						</div>
+					))}
+				</div>
+			</div>
+		</section>
+	)}
+
+	<!-- Services List -->
+	<section class="py-20 bg-[#121212]">
+		<div class="max-w-7xl mx-auto px-6">
+			<h2 class="text-xs font-bold text-slate-500 uppercase tracking-[0.4em] mb-4">{t('branch.menu')}</h2>
+			<h3 class="text-3xl font-extrabold tracking-tighter text-white mb-10">{t('branch.servicesTitle')}</h3>
+			
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-16 gap-y-8">
+                {services.map((s: any) => (
+                    <div class="flex justify-between items-center group">
+                        <div>
+                            <h4 class="text-lg font-bold text-white group-hover:text-amber-400 transition-colors uppercase tracking-tight">{lang === 'am' && s.name_am ? s.name_am : s.name_en}</h4>
+                            <p class="text-xs text-slate-500">{s.duration_minutes} {t('branch.minutes')}</p>
+                        </div>
+                        <div class="text-xl font-mono text-amber-400 font-bold border-b border-amber-400/20 pb-1">
+                            {s.price_etb} ETB
+                        </div>
+                    </div>
+                ))}
+                {services.length === 0 && (
+                    <p class="text-slate-500 italic">{t('branch.noServices')}</p>
+                )}
+            </div>
+		</div>
+	</section>
+
+	<!-- Barbers Section (FR-16 Public Profile Cards) -->
+	<section class="py-24 bg-[#0a0a0a]">
+		<div class="max-w-7xl mx-auto px-6">
+			<h2 class="text-xs font-bold text-amber-500 uppercase tracking-[0.4em] mb-4">{t('branch.masters')}</h2>
+			<h3 class="text-4xl font-extrabold tracking-tighter text-white mb-16">{t('branch.meetBarbers')}</h3>
+			
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-12">
+                {employees.map((emp: any) => {
+                    const myPortfolio = empPortfolios[emp.id] || [];
+                    return (
+                        <div class="bg-white/5 border border-white/10 rounded-3xl overflow-hidden hover:border-amber-400/30 transition-all duration-500">
+                            <div class="p-8">
+                                <div class="flex gap-6 items-start mb-6">
+                                    <div class="h-24 w-24 rounded-full overflow-hidden bg-white/10 flex-shrink-0 border-2 border-white/5">
+                                        {emp.headshot_url ? (
+                                            <img src={emp.headshot_url} alt={emp.full_name} class="w-full h-full object-cover" />
+                                        ) : (
+                                            <div class="w-full h-full flex items-center justify-center text-3xl font-bold text-slate-400">{emp.full_name.charAt(0)}</div>
+                                        )}
+                                    </div>
+                                    <div class="flex-1">
+                                        <h4 class="text-2xl font-bold text-white mb-1">{emp.full_name}</h4>
+                                        <p class="text-sm font-bold text-amber-400 uppercase tracking-widest">{emp.title || 'Professional Barber'}</p>
+                                        <div class="flex flex-wrap gap-2 mt-4">
+                                            {(emp.specialties || '').split(',').filter(Boolean).map((s: string) => (
+                                                <span class="text-[10px] font-bold text-slate-400 border border-white/10 px-2 py-1 rounded-md uppercase">{s.trim()}</span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                                <p class="text-slate-400 text-sm leading-relaxed mb-8 min-h-[60px] italic">"{lang === 'am' && emp.bio_am ? emp.bio_am : (emp.bio_en || 'Master barber ready to give you the perfect look.')}"</p>
+                                
+                                {myPortfolio.length > 0 && (
+                                    <div class="mb-8">
+                                        <h5 class="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3">{t('branch.portfolio')}</h5>
+                                        <div class="flex gap-3 overflow-x-auto pb-4 snap-x hide-scroll">
+                                            {myPortfolio.map((p: any) => (
+                                                <div class="w-24 h-24 flex-shrink-0 rounded-2xl overflow-hidden snap-center relative group">
+                                                    <img src={p.image_url} alt="Portfolio item" class="w-full h-full object-cover" loading="lazy" />
+                                                    <div class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center p-2 text-center pointer-events-none">
+                                                        <span class="text-[8px] font-bold text-white uppercase tracking-wider line-clamp-2">{p.description}</span>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                
+                                {branch.reservations_enabled === 1 && (
+                                    <a href={`/book?branch=${branch.id}&barber=${emp.id}&lang=${lang}`} class="block w-full bg-white/5 hover:bg-amber-400 text-white hover:text-black py-4 rounded-xl text-sm font-black text-center transition-all border border-white/10 hover:border-transparent uppercase tracking-widest">
+                                        {t('branch.bookWith')} {emp.full_name.split(' ')[0]}
+                                    </a>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+            
+            {employees.length === 0 && (
+                <div class="text-center py-20 bg-white/5 rounded-3xl border border-white/10 border-dashed">
+                    <p class="text-slate-400">{t('branch.noBarbers')}</p>
+                </div>
+            )}
+		</div>
+	</section>
+
+    <style>
+        .hide-scroll::-webkit-scrollbar { display: none; }
+        .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        @keyframes slideInUp {
+			from { opacity: 0; transform: translateY(20px); }
+			to { opacity: 1; transform: translateY(0); }
+		}
+		.animate-in { animation: slideInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    </style>
+</MainLayout>

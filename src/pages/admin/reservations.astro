@@ -1,0 +1,151 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const user = Astro.locals.user;
+if (!user || user.role !== 'super_admin') {
+  return Astro.redirect('/admin/login');
+}
+
+const runtime = (Astro.locals as any).runtime;
+const DB = runtime.env.DB;
+
+// Fetch unique branches for filtering
+const { results: branches } = await DB.prepare('SELECT id, name_en FROM branches ORDER BY name_en ASC').all();
+
+// Default filter values
+const url = new URL(Astro.request.url);
+const branchFilter = url.searchParams.get('branch') || '';
+const statusFilter = url.searchParams.get('status') || '';
+
+// Build Query
+let query = `
+  SELECT r.*, b.name_en as branch_name, e.full_name as employee_name, s.name_en as service_name
+  FROM reservations r
+  JOIN branches b ON r.branch_id = b.id
+  JOIN services s ON r.service_id = s.id
+  LEFT JOIN employees e ON r.employee_id = e.id
+  WHERE 1=1
+`;
+const params: any[] = [];
+
+if (branchFilter) {
+  query += ' AND r.branch_id = ?';
+  params.push(branchFilter);
+}
+if (statusFilter) {
+  query += ' AND r.status = ?';
+  params.push(statusFilter);
+}
+
+query += ' ORDER BY r.appointment_datetime DESC LIMIT 100';
+
+const { results: reservations } = await DB.prepare(query).bind(...params).all();
+---
+
+<AdminLayout title="Manage Reservations">
+	<div class="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+		<div>
+			<p class="text-slate-500 text-sm mb-1">Track and manage customer bookings across all locations.</p>
+			<h3 class="text-xl font-bold text-slate-900">Bookings Overview</h3>
+		</div>
+		
+		<form id="filterForm" class="flex flex-wrap gap-3">
+			<select name="branch" class="bg-white border border-slate-200 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-emerald-500 transition-all">
+				<option value="">All Branches</option>
+				{branches.map((b: any) => (
+					<option value={b.id} selected={branchFilter === b.id.toString()}>{b.name_en}</option>
+				))}
+			</select>
+			<select name="status" class="bg-white border border-slate-200 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-emerald-500 transition-all">
+				<option value="">All Statuses</option>
+				<option value="pending" selected={statusFilter === 'pending'}>Pending</option>
+				<option value="confirmed" selected={statusFilter === 'confirmed'}>Confirmed</option>
+				<option value="completed" selected={statusFilter === 'completed'}>Completed</option>
+				<option value="cancelled" selected={statusFilter === 'cancelled'}>Cancelled</option>
+			</select>
+			<button type="submit" class="bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-slate-700 transition-all">Filter</button>
+		</form>
+	</div>
+
+	<div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+		<div class="overflow-x-auto">
+			<table class="w-full text-left text-sm">
+				<thead class="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-widest font-bold">
+					<tr>
+						<th class="px-6 py-4">Customer Info</th>
+						<th class="px-6 py-4">Appointment</th>
+						<th class="px-6 py-4">Branch/Barber</th>
+						<th class="px-6 py-4">Service</th>
+						<th class="px-6 py-4">Status</th>
+						<th class="px-6 py-4 text-right">Actions</th>
+					</tr>
+				</thead>
+				<tbody class="divide-y divide-slate-50">
+					{reservations.map((res: any) => (
+						<tr class="hover:bg-slate-50/50 transition-colors">
+							<td class="px-6 py-4">
+								<div class="font-bold text-slate-900">{res.customer_name}</div>
+								<div class="text-xs text-slate-400 mt-0.5 font-mono">{res.customer_phone}</div>
+							</td>
+							<td class="px-6 py-4">
+								<div class="text-slate-900 font-medium">{new Date(res.appointment_datetime).toLocaleDateString()}</div>
+								<div class="text-xs text-emerald-600 font-bold">{new Date(res.appointment_datetime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+							</td>
+							<td class="px-6 py-4">
+								<div class="text-slate-600">{res.branch_name}</div>
+								<div class="text-[10px] text-slate-400 uppercase tracking-wider">{res.employee_name || 'No Preference'}</div>
+							</td>
+							<td class="px-6 py-4 text-slate-600">
+								{res.service_name}
+							</td>
+							<td class="px-6 py-4">
+								<span class={`px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter ${
+									res.status === 'confirmed' ? 'bg-emerald-100 text-emerald-600' :
+									res.status === 'pending' ? 'bg-amber-100 text-amber-600' :
+									res.status === 'cancelled' ? 'bg-red-100 text-red-600' :
+									'bg-blue-100 text-blue-600'
+								}`}>
+									{res.status}
+								</span>
+							</td>
+							<td class="px-6 py-4 text-right">
+								<div class="flex justify-end gap-1">
+									{res.status === 'pending' && (
+										<button class="px-3 py-1 bg-emerald-50 text-emerald-600 rounded-md text-[11px] font-bold hover:bg-emerald-100 transition-all update-status" data-id={res.id} data-status="confirmed">Confirm</button>
+									)}
+									{res.status !== 'cancelled' && res.status !== 'completed' && (
+										<button class="px-3 py-1 bg-slate-50 text-slate-400 rounded-md text-[11px] font-bold hover:bg-slate-100 transition-all update-status" data-id={res.id} data-status="completed">Done</button>
+										<button class="px-3 py-1 bg-red-50 text-red-500 rounded-md text-[11px] font-bold hover:bg-red-100 transition-all update-status" data-id={res.id} data-status="cancelled">Cancel</button>
+									)}
+								</div>
+							</td>
+						</tr>
+					))}
+					{reservations.length === 0 && (
+						<tr>
+							<td colspan="6" class="px-6 py-12 text-center text-slate-400 italic">No reservations found matching the filters.</td>
+						</tr>
+					)}
+				</tbody>
+			</table>
+		</div>
+	</div>
+</AdminLayout>
+
+<script>
+	// Handle status updates
+	document.querySelectorAll('.update-status').forEach(btn => {
+		btn.addEventListener('click', async () => {
+			const id = btn.getAttribute('data-id');
+			const status = btn.getAttribute('data-status');
+			
+			const res = await fetch(`/api/reservations/${id}`, {
+				method: 'PUT',
+				body: JSON.stringify({ status }),
+				headers: { 'Content-Type': 'application/json' }
+			});
+
+			if (res.ok) window.location.reload();
+		});
+	});
+</script>

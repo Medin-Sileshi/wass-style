@@ -1,0 +1,16 @@
+
+> wass-style@0.0.1 build
+> astro build
+
+[2m11:16:36[22m [34m[@astrojs/cloudflare][39m Enabling sessions with Cloudflare KV with the "SESSION" KV binding.
+[2m11:16:36[22m [34m[@astrojs/cloudflare][39m If you see the error "Invalid binding `SESSION`" in your build output, you need to add the binding to your wrangler config file.
+[31m[1m11:16:36[22m [ERROR] [@astrojs/tailwind][39m An unhandled error occurred while running the [1m"astro:config:setup"[22m hook
+It looks like you're trying to use `tailwindcss` directly as a PostCSS plugin. The PostCSS plugin has moved to a separate package, so to continue using Tailwind CSS with PostCSS you'll need to install `@tailwindcss/postcss` and update your PostCSS configuration.
+  [1mLocation:[22m
+    [4mC:\Users\medin\work\wass-style\node_modules\tailwindcss\dist\chunk-F4544Y4M.mjs:38:1643[24m
+  [1mStack trace:[22m
+[2m    at fa (file:///C:/Users/medin/work/wass-style/node_modules/tailwindcss/dist/chunk-F4544Y4M.mjs:38:1643)
+    at async astro:config:setup (file:///C:/Users/medin/work/wass-style/node_modules/@astrojs/tailwind/dist/index.js:45:17)
+    at async runHookInternal (file:///C:/Users/medin/work/wass-style/node_modules/astro/dist/integrations/hooks.js:52:5)
+    at async AstroBuilder.setup (file:///C:/Users/medin/work/wass-style/node_modules/astro/dist/core/build/index.js:76:21)
+    at async build (file:///C:/Users/medin/work/wass-style/node_modules/astro/dist/core/build/index.js:48:3)[22m

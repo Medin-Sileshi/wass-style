@@ -1,0 +1,123 @@
+---
+import PortalLayout from '../../layouts/PortalLayout.astro';
+
+const user = Astro.locals.user;
+if (!user) {
+  return Astro.redirect('/admin/login');
+}
+
+const runtime = (Astro.locals as any).runtime;
+const DB = runtime.env.DB;
+
+// Fetch full employee details
+const employee = await DB.prepare('SELECT * FROM employees WHERE id = ?').bind(user.id).first();
+---
+
+<PortalLayout title="Profile Settings">
+	<div class="max-w-4xl">
+		<div class="bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden mb-10">
+			<div class="p-8 border-b border-slate-50 flex flex-col md:flex-row gap-10 items-start">
+				<div class="w-32 h-32 bg-slate-100 rounded-full relative overflow-hidden flex items-center justify-center border-4 border-white shadow-lg">
+					{employee.headshot_url ? (
+						<img src={employee.headshot_url} alt={employee.full_name} class="w-full h-full object-cover" />
+					) : (
+						<span class="text-4xl font-bold text-slate-300">{employee.full_name?.charAt(0)}</span>
+					)}
+					<button class="absolute inset-x-0 bottom-0 bg-slate-900/60 backdrop-blur-sm text-white text-[10px] py-1 font-bold tracking-widest hover:bg-slate-900/80 transition-all">CHANGE</button>
+				</div>
+				
+				<div class="flex-1 space-y-2">
+					<h3 class="text-2xl font-bold text-slate-900">{employee.full_name}</h3>
+					<p class="text-slate-500 font-medium">{employee.title || 'Professional Barber'}</p>
+					<div class="flex flex-wrap gap-2 pt-2">
+						{(employee.specialties || '').split(',').map((s: string) => (
+							<span class="bg-slate-50 text-slate-500 px-3 py-1 rounded-full text-xs font-bold border border-slate-100 uppercase tracking-tighter">{s.trim()}</span>
+						))}
+					</div>
+				</div>
+			</div>
+
+			<form id="profileForm" class="p-8 grid grid-cols-1 md:grid-cols-2 gap-8 bg-slate-50/20">
+				<div class="space-y-6">
+					<h4 class="text-sm font-bold text-slate-400 uppercase tracking-widest border-b pb-2">Professional Details</h4>
+					<div>
+						<label class="block text-sm font-bold text-slate-700 mb-2">Display Name</label>
+						<input type="text" name="full_name" value={employee.full_name} class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-amber-400/20 focus:border-amber-400 transition-all font-medium" />
+					</div>
+					<div>
+						<label class="block text-sm font-bold text-slate-700 mb-2">My Specialties (comma separated)</label>
+						<input type="text" name="specialties" value={employee.specialties} placeholder="Fade, Beard, Scalp, Shave..." class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-amber-400/20 focus:border-amber-400 transition-all font-medium" />
+					</div>
+					<div>
+						<label class="block text-sm font-bold text-slate-700 mb-2">Personal Telegram Chat ID</label>
+						<input type="text" name="telegram_chat_id" value={employee.telegram_chat_id} placeholder="Required for personal booking alters" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-amber-400/20 focus:border-amber-400 transition-all font-mono text-xs" />
+						<p class="text-[10px] text-slate-400 mt-2 ml-1">Use @userinfobot to find your Chat ID</p>
+					</div>
+				</div>
+
+				<div class="space-y-6">
+					<h4 class="text-sm font-bold text-slate-400 uppercase tracking-widest border-b pb-2">Bio / Introduction</h4>
+					<div>
+						<label class="block text-sm font-bold text-slate-700 mb-2">English Biography</label>
+						<textarea name="bio_en" rows="4" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-amber-400/20 focus:border-amber-400 transition-all font-medium leading-relaxed">{employee.bio_en}</textarea>
+					</div>
+					<div>
+						<label class="block text-sm font-bold text-slate-700 mb-2">Amharic Biography</label>
+						<textarea name="bio_am" rows="4" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-amber-400/20 focus:border-amber-400 transition-all font-medium leading-relaxed" dir="rtl">{employee.bio_am}</textarea>
+					</div>
+				</div>
+
+				<div id="statusMessage" class="col-span-full hidden text-center p-4 rounded-2xl animate-in fade-in zoom-in"></div>
+
+				<div class="col-span-full pt-4 flex justify-end">
+					<button type="submit" class="bg-slate-900 text-white px-10 py-3.5 rounded-2xl text-sm font-bold shadow-soft hover:shadow-xl transition-all transform hover:-translate-y-0.5 active:scale-[0.98]">Save Profile Changes</button>
+				</div>
+			</form>
+		</div>
+
+		<div class="bg-amber-50 rounded-3xl p-8 border border-amber-100 flex flex-col md:flex-row justify-between items-center gap-6">
+			<div>
+				<h4 class="text-lg font-bold text-slate-900 mb-1">Your Branch Assignment</h4>
+				<p class="text-slate-500 text-sm">You are currently assigned to the <b>Bole Branch</b>. To change branches, please contact the Super Admin.</p>
+			</div>
+			<div class="h-14 w-14 bg-white rounded-full flex items-center justify-center text-2xl shadow-sm border border-amber-100">📍</div>
+		</div>
+	</div>
+</PortalLayout>
+
+<script define:vars={{ employeeId: employee.id }}>
+	const form = document.getElementById('profileForm') as HTMLFormElement;
+	const statusEl = document.getElementById('statusMessage');
+
+	form?.addEventListener('submit', async (e) => {
+		e.preventDefault();
+		const formData = new FormData(form);
+		const data = Object.fromEntries(formData);
+
+		try {
+			const res = await fetch(`/api/employees/${employeeId}`, {
+				method: 'PUT',
+				body: JSON.stringify(data),
+				headers: { 'Content-Type': 'application/json' }
+			});
+
+			if (res.ok) {
+				statusEl.textContent = 'Profile successfully updated!';
+				statusEl.className = 'col-span-full text-emerald-600 bg-emerald-50 p-4 rounded-2xl block border border-emerald-100 font-bold';
+				setTimeout(() => statusEl.classList.add('hidden'), 5000);
+			} else {
+				statusEl.textContent = 'Failed to update profile.';
+				statusEl.className = 'col-span-full text-red-600 bg-red-50 p-4 rounded-2xl block border border-red-100 font-bold';
+			}
+		} catch (err) {
+			statusEl.textContent = 'Error connecting to server.';
+			statusEl.className = 'col-span-full text-red-600 bg-red-50 p-4 rounded-2xl block border border-red-100 font-bold';
+		}
+	});
+</script>
+
+<style>
+	.shadow-soft {
+		box-shadow: 0 4px 14px 0 rgba(0, 0, 0, 0.05);
+	}
+</style>

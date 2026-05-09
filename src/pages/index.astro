@@ -1,0 +1,257 @@
+---
+import MainLayout from '../layouts/MainLayout.astro';
+import { getLangFromUrl, useTranslations } from '../utils/i18n';
+
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+
+const runtime = (Astro.locals as any).runtime;
+const DB = runtime.env.DB;
+
+// Fetch active branches for the landing page
+const { results: branches } = (await DB.prepare('SELECT * FROM branches ORDER BY name_en ASC').all()) || { results: [] };
+
+const getFallbackCoords = (id: number) => {
+	const fallbackCoords: any = { 1: [8.9893, 38.7891], 2: [9.0167, 38.7667], 3: [9.0200, 38.8350] };
+	return fallbackCoords[id] || ['', ''];
+};
+---
+
+<MainLayout title={t('nav.home')}>
+	<!-- Hero Section -->
+	<section class="relative h-[90vh] flex items-center justify-center overflow-hidden">
+		<div class="absolute inset-0 z-0">
+			<!-- Generated Hero Image -->
+			<div class="absolute inset-0 bg-[#0c0c0c] flex items-center justify-center">
+				<img src="/barbershop_hero_luxury_1775405918466.png" class="w-full h-full object-cover opacity-60 scale-105 animate-slow-zoom" alt="Luxury Barbershop Interior" />
+			</div>
+			<div class="absolute inset-0 bg-gradient-to-t from-[#0c0c0c] via-transparent to-transparent"></div>
+			<div class="absolute inset-0 bg-gradient-to-r from-[#0c0c0c]/80 via-[#0c0c0c]/20 to-transparent"></div>
+		</div>
+
+		<div class="max-w-7xl mx-auto px-6 relative z-10 w-full text-center md:text-left">
+			<div class="max-w-3xl animate-in fade-in slide-in-from-left-8 duration-1000">
+				<h1 class="text-6xl md:text-8xl font-black tracking-tighter mb-6 leading-[0.9] text-white">
+					{t('home.heroTitleLine1')} <br/>
+					<span class="text-amber-400">{t('home.heroTitleLine2')}</span> <br/>
+					{t('home.heroTitleLine3')}
+				</h1>
+				<p class="text-xl text-slate-300 mb-10 max-w-xl leading-relaxed font-medium mx-auto md:mx-0">
+					{t('home.heroSubtitle')}
+				</p>
+				<div class="flex flex-wrap gap-4 justify-center md:justify-start">
+					<a href={`/book?lang=${lang}`} class="bg-amber-400 hover:bg-amber-300 text-black px-10 py-4 rounded-xl text-lg font-extrabold shadow-xl shadow-amber-400/20 transition-all transform hover:scale-105 active:scale-95">
+						{t('home.bookButton')}
+					</a>
+					<a href="#branches" class="bg-white/5 hover:bg-white/10 px-10 py-4 rounded-xl text-lg font-bold border border-white/10 backdrop-blur-md transition-all">
+						{t('home.locationsButton')}
+					</a>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- Stats / Highlight -->
+	<section class="bg-[#0c0c0c] py-20 border-y border-white/5">
+		<div class="max-w-7xl mx-auto px-6 grid grid-cols-1 md:grid-cols-3 gap-12 text-center">
+			<div class="space-y-2 group">
+				<div class="text-amber-400 text-4xl mb-4 group-hover:scale-110 transition-transform">✂️</div>
+				<h4 class="text-xl font-bold uppercase tracking-widest text-white">{t('home.stats.precisionTitle')}</h4>
+				<p class="text-slate-400 text-sm">{t('home.stats.precisionDesc')}</p>
+			</div>
+			<div class="space-y-2 group">
+				<div class="text-amber-400 text-4xl mb-4 group-hover:scale-110 transition-transform">🏆</div>
+				<h4 class="text-xl font-bold uppercase tracking-widest text-white">{t('home.stats.premiumTitle')}</h4>
+				<p class="text-slate-400 text-sm">{t('home.stats.premiumDesc')}</p>
+			</div>
+			<div class="space-y-2 group">
+				<div class="text-amber-400 text-4xl mb-4 group-hover:scale-110 transition-transform">📍</div>
+				<h4 class="text-xl font-bold uppercase tracking-widest text-white">{t('home.stats.heritageTitle')}</h4>
+				<p class="text-slate-400 text-sm">{t('home.stats.heritageDesc')}</p>
+			</div>
+		</div>
+	</section>
+
+	<!-- Map & Geolocation Section -->
+	<section id="map-section" class="py-24 bg-[#080808] border-b border-white/5 relative overflow-hidden">
+		<div class="max-w-7xl mx-auto px-6">
+			<div class="text-center mb-16">
+				<h2 class="text-xs font-bold text-amber-500 uppercase tracking-[0.4em] mb-4">{t('home.map.subtitle')}</h2>
+				<h3 class="text-4xl md:text-5xl font-extrabold tracking-tighter text-white">{t('home.map.title')}</h3>
+			</div>
+
+			<!-- Dynamic Geolocation Banner -->
+			<div id="closest-branch-banner" class="hidden justify-center items-center gap-4 bg-amber-400/10 border border-amber-400/20 p-4 rounded-xl text-center max-w-2xl mx-auto mb-16">
+				<span class="text-2xl">🌍</span>
+				<div>
+					<p class="text-slate-300 text-sm font-medium">{t('home.map.nearestBranch')} <span id="closest-branch-name" class="text-amber-400 font-bold ml-1 text-lg"></span></p>
+				</div>
+			</div>
+
+			<!-- Illustrated SVG Map of Addis Ababa (Abstract) -->
+			<div class="relative max-w-4xl mx-auto h-[500px] bg-[#0c0c0c] border border-white/10 rounded-3xl overflow-hidden shadow-2xl flex items-center justify-center p-8 mt-10">
+				<div class="absolute inset-0 bg-[#121212] opacity-50" style="background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px); background-size: 20px 20px;"></div>
+				
+				<svg viewBox="0 0 800 500" class="w-full h-full relative z-10" preserveAspectRatio="xMidYMid meet">
+					<!-- Base generic map shapes representing Addis Ababa zones -->
+					<path d="M 100,100 C 200,50 400,150 600,100 C 700,80 750,200 700,350 C 600,450 400,480 200,400 C 50,300 50,150 100,100 Z" fill="none" stroke="rgba(255,255,255,0.02)" stroke-width="2"/>
+					<path d="M 300,150 Q 500,100 650,250 T 400,400 T 200,250 Z" fill="rgba(255,255,255,0.01)"/>
+
+					<!-- Drawn Connecting Path -->
+					<path d="M 250,200 Q 400,100 600,150 T 500,400 Q 300,350 250,200" fill="none" stroke="#fbbf24" stroke-width="4" stroke-dasharray="8,8" stroke-linecap="round" class="branch-path opacity-80" />
+
+					<!-- Branches Plotting -->
+					<!-- Node 1: Bole -->
+					<g transform="translate(600, 150)" class="cursor-pointer hover:scale-110 transition-transform">
+						<circle cx="0" cy="0" r="16" fill="#0c0c0c" stroke="#fbbf24" stroke-width="4"/>
+						<circle cx="0" cy="0" r="4" fill="#fbbf24"/>
+						<text x="0" y="-25" text-anchor="middle" fill="#fff" font-size="14" font-weight="bold" font-family="Outfit" letter-spacing="1">Bole</text>
+					</g>
+
+					<!-- Node 2: Kazanchis -->
+					<g transform="translate(450, 250)" class="cursor-pointer hover:scale-110 transition-transform">
+						<circle cx="0" cy="0" r="16" fill="#0c0c0c" stroke="#fbbf24" stroke-width="4"/>
+						<circle cx="0" cy="0" r="4" fill="#fbbf24"/>
+						<text x="0" y="-25" text-anchor="middle" fill="#fff" font-size="14" font-weight="bold" font-family="Outfit" letter-spacing="1">Kazanchis</text>
+					</g>
+
+					<!-- Node 3: CMC -->
+					<g transform="translate(500, 400)" class="cursor-pointer hover:scale-110 transition-transform">
+						<circle cx="0" cy="0" r="16" fill="#0c0c0c" stroke="#fbbf24" stroke-width="4"/>
+						<circle cx="0" cy="0" r="4" fill="#fbbf24"/>
+						<text x="0" y="30" text-anchor="middle" fill="#fff" font-size="14" font-weight="bold" font-family="Outfit" letter-spacing="1">CMC</text>
+					</g>
+
+					<!-- Custom Origin Pin -->
+					<g transform="translate(250, 200)" class="opacity-50">
+						<circle cx="0" cy="0" r="12" fill="none" stroke="#fff" stroke-width="2"/>
+						<text x="0" y="-20" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="Outfit">Piazza (HQ)</text>
+					</g>
+				</svg>
+
+				<!-- Location permission prompt -->
+				<div id="location-prompt" class="absolute bottom-6 bg-slate-900/80 backdrop-blur-md px-6 py-3 rounded-full border border-white/10 text-xs font-bold tracking-widest uppercase text-slate-400">
+					{t('home.map.locationRequired')}
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- Branches Section -->
+	<section id="branches" class="py-32 bg-[#0a0a0a]">
+		<div class="max-w-7xl mx-auto px-6 mb-16 flex flex-col md:flex-row justify-between items-end gap-6">
+			<div>
+				<h2 class="text-xs font-bold text-amber-500 uppercase tracking-[0.4em] mb-4">{t('home.branches.subtitle')}</h2>
+				<h3 class="text-4xl md:text-5xl font-extrabold tracking-tighter text-white">{t('home.branches.title')}</h3>
+			</div>
+		</div>
+
+		<div class="max-w-7xl mx-auto px-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+			{branches.map((b: any) => (
+				<div class="group bg-white/5 border border-white/10 p-8 rounded-3xl hover:bg-white/[0.08] hover:border-amber-400/50 transition-all duration-500 relative overflow-hidden" data-branch-coords={`${b.latitude || (getFallbackCoords(b.id)[0])},${b.longitude || (getFallbackCoords(b.id)[1])}`}>
+					<div class="relative z-10">
+						<div class="flex justify-between items-start mb-10">
+							<div class="h-14 w-14 bg-amber-400/10 text-amber-400 rounded-2xl flex items-center justify-center text-2xl group-hover:bg-amber-400 group-hover:text-black transition-all">📍</div>
+							<span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest border border-white/10 px-3 py-1 rounded-full">Active</span>
+						</div>
+						<h4 class="text-2xl font-bold mb-2 group-hover:text-amber-400 transition-colors uppercase tracking-tight text-white">{lang === 'am' ? b.name_am : b.name_en}</h4>
+						<p class="text-slate-400 text-sm mb-8 leading-relaxed italic">"{lang === 'am' ? b.address_am : b.address_en}"</p>
+						<a href={`/branches/${b.id}?lang=${lang}`} class="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-widest hover:text-amber-400 transition-colors text-white">
+							{t('home.branches.viewBranch')} <span>&rarr;</span>
+						</a>
+					</div>
+					<!-- Background decorative element -->
+					<div class="absolute -right-4 -bottom-4 text-8xl opacity-[0.02] transform -rotate-12 transition-transform group-hover:scale-110 text-white">W</div>
+				</div>
+			))}
+		</div>
+	</section>
+
+	<script>
+		// --- Geolocation & SVG Map Animation Logic ---
+		document.addEventListener('DOMContentLoaded', () => {
+			// SVG Animation on scroll
+			const paths = document.querySelectorAll('.branch-path');
+			const observer = new IntersectionObserver((entries) => {
+				entries.forEach(entry => {
+					if(entry.isIntersecting) {
+						(entry.target as SVGElement).style.strokeDashoffset = '0';
+					}
+				});
+			}, { threshold: 0.1 });
+			
+			paths.forEach(p => observer.observe(p));
+
+			// Geolocation setup
+			const geoBanner = document.getElementById('closest-branch-banner');
+			const geoName = document.getElementById('closest-branch-name');
+			
+			if (navigator.geolocation && geoBanner && geoName) {
+				navigator.geolocation.getCurrentPosition((position) => {
+					const userLat = position.coords.latitude;
+					const userLon = position.coords.longitude;
+					
+					let closestBranch: any = null;
+					let closestDist = Infinity;
+
+					// Grab coordinates from branch cards
+					const branchCards = document.querySelectorAll('[data-branch-coords]');
+					branchCards.forEach((card) => {
+						const coordsStr = card.getAttribute('data-branch-coords');
+						if (!coordsStr) return;
+						
+						const [latStr, lonStr] = coordsStr.split(',');
+						if (!latStr || !lonStr) return;
+						
+						const bLat = parseFloat(latStr);
+						const bLon = parseFloat(lonStr);
+						
+						// Basic Euclidean distance (sufficient for city-scale)
+						const dLat = bLat - userLat;
+						const dLon = bLon - userLon;
+						const dist = Math.sqrt(dLat*dLat + dLon*dLon);
+						
+						if (dist < closestDist) {
+							closestDist = dist;
+							closestBranch = card.querySelector('h4')?.textContent;
+						}
+					});
+
+					if (closestBranch) {
+						geoName.textContent = closestBranch;
+						geoBanner.classList.remove('hidden');
+						geoBanner.classList.add('flex');
+						// Optional styling
+						geoBanner.classList.add('animate-in');
+					}
+				}, (err) => {
+					console.log('Geolocation denied or unavailable.', err);
+				});
+			}
+		});
+	</script>
+
+	<style>
+		@keyframes slowZoom {
+			from { transform: scale(1.05); }
+			to { transform: scale(1.15); }
+		}
+		.animate-slow-zoom {
+			animation: slowZoom 30s linear infinite alternate;
+		}
+		
+		@keyframes slideInUp {
+			from { opacity: 0; transform: translateY(40px); }
+			to { opacity: 1; transform: translateY(0); }
+		}
+		.animate-in {
+			animation: slideInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+		}
+
+		.branch-path {
+			stroke-dasharray: 1000;
+			stroke-dashoffset: 1000;
+			transition: stroke-dashoffset 2s ease-in-out;
+		}
+	</style>
+</MainLayout>

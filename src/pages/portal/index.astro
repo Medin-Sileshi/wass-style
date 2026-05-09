@@ -1,0 +1,98 @@
+---
+import PortalLayout from '../../layouts/PortalLayout.astro';
+
+const user = Astro.locals.user;
+if (!user) {
+  return Astro.redirect('/admin/login');
+}
+
+const runtime = (Astro.locals as any).runtime;
+const DB = runtime.env.DB;
+
+// Fetch stats for the logged-in employee (barber)
+const [todayReservations, totalPortfolio] = await Promise.all([
+  DB.prepare(`
+    SELECT count(*) as count 
+    FROM reservations 
+    WHERE employee_id = ? AND date(appointment_datetime) = date("now")
+  `).bind(user.id).first('count'),
+  DB.prepare('SELECT count(*) as count FROM employee_portfolio_images WHERE employee_id = ?').bind(user.id).first('count')
+]);
+
+const nextAppointment = await DB.prepare(`
+  SELECT r.*, s.name_en as service_name
+  FROM reservations r
+  JOIN services s ON r.service_id = s.id
+  WHERE r.employee_id = ? AND r.status = 'confirmed' AND r.appointment_datetime > datetime("now")
+  ORDER BY r.appointment_datetime ASC
+  LIMIT 1
+`).bind(user.id).all();
+---
+
+<PortalLayout title="Overview">
+	<div class="mb-10 text-slate-800">
+		<h3 class="text-xl font-bold mb-4">Welcome back, {(user.full_name || 'Admin').split(' ')[0]} 👋</h3>
+		<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+			<div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+				<p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Bookings Today</p>
+				<h4 class="text-2xl font-bold">{todayReservations || 0}</h4>
+			</div>
+			<div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 text-amber-600">
+				<p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Portfolio Items</p>
+				<h4 class="text-2xl font-bold text-slate-900">{totalPortfolio || 0}</h4>
+			</div>
+		</div>
+	</div>
+
+	<div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+		<div class="lg:col-span-2">
+			<div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+				<div class="p-6 border-b border-slate-100 flex justify-between items-center">
+					<h4 class="font-bold text-slate-900">Next Scheduled Client</h4>
+					<a href="/portal/schedule" class="text-amber-600 text-sm font-semibold hover:text-amber-500 transition-colors">View All &rarr;</a>
+				</div>
+				<div class="p-8">
+					{nextAppointment.results.length > 0 ? (
+						<div class="flex items-start gap-6 group">
+							<div class="h-20 w-20 bg-amber-50 text-amber-600 rounded-2xl flex flex-col items-center justify-center border border-amber-100">
+								<span class="text-2xl font-bold">{new Date(nextAppointment.results[0].appointment_datetime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+								<span class="text-[10px] uppercase font-bold tracking-widest">Today</span>
+							</div>
+							<div>
+								<div class="text-xl font-bold text-slate-900 group-hover:text-amber-600 transition-colors">{nextAppointment.results[0].customer_name}</div>
+								<div class="text-slate-500 font-medium mb-4">{nextAppointment.results[0].service_name}</div>
+								<div class="flex gap-2">
+									<button class="px-5 py-2 bg-slate-900 text-white rounded-xl text-sm font-bold shadow-soft hover:shadow-lg transition-all transform hover:-translate-y-0.5">Start Session</button>
+									<button class="px-5 py-2 bg-slate-100 text-slate-600 rounded-xl text-sm font-bold hover:bg-slate-200 transition-all">Details</button>
+								</div>
+							</div>
+						</div>
+					) : (
+						<div class="text-center py-10 space-y-4">
+							<div class="text-4xl">☕️</div>
+							<p class="text-slate-400 italic">No more confirmed appointments for now. Time for a coffee break?</p>
+						</div>
+					)}
+				</div>
+			</div>
+		</div>
+
+		<div class="space-y-6">
+			<div class="bg-slate-900 rounded-3xl p-8 text-white relative overflow-hidden">
+				<div class="relative z-10">
+					<h4 class="text-xl font-bold mb-2">Showcase Your Work</h4>
+					<p class="text-slate-400 text-sm mb-6 leading-relaxed">Upload your latest cuts to your portfolio. Clients browse your work when booking.</p>
+					<a href="/portal/portfolio" class="inline-block bg-amber-400 text-slate-900 px-6 py-2.5 rounded-xl text-sm font-bold shadow-lg shadow-amber-400/20 hover:shadow-xl transition-all transform hover:-translate-y-0.5">Upload Photos</a>
+				</div>
+				<!-- Background pattern element -->
+				<div class="absolute -right-10 -bottom-10 h-40 w-40 bg-amber-400/5 rounded-full blur-[40px]"></div>
+			</div>
+		</div>
+	</div>
+</PortalLayout>
+
+<style>
+	.shadow-soft {
+		box-shadow: 0 4px 14px 0 rgba(0, 0, 0, 0.05);
+	}
+</style>

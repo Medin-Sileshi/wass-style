@@ -1,0 +1,327 @@
+---
+import MainLayout from '../../layouts/MainLayout.astro';
+import { getLangFromUrl, useTranslations } from '../../utils/i18n';
+
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+
+const runtime = (Astro.locals as any).runtime;
+const DB = runtime.env.DB;
+
+// Fetch data for the booking flow
+const { results: branches } = await DB.prepare('SELECT id, name_en, name_am, address_en, address_am FROM branches WHERE reservations_enabled = 1').all();
+---
+
+<MainLayout title={t('nav.book')}>
+	<section class="pt-32 pb-20 min-h-screen bg-[#0c0c0c]">
+		<div class="max-w-4xl mx-auto px-6">
+			<div class="mb-12 text-center">
+				<h2 class="text-xs font-bold text-amber-500 uppercase tracking-[0.4em] mb-4">{t('book.subtitle')}</h2>
+				<h3 class="text-4xl md:text-5xl font-extrabold tracking-tighter text-white">{t('book.title')}</h3>
+			</div>
+
+			<!-- Stepper -->
+			<div class="flex justify-between items-center mb-16 relative">
+				<div class="absolute top-1/2 left-0 right-0 h-px bg-white/10 -z-10"></div>
+				<div class="step-indicator active flex flex-col items-center gap-2 group" data-step="1">
+					<div class="h-10 w-10 rounded-full bg-amber-400 text-black flex items-center justify-center font-bold text-sm shadow-lg shadow-amber-400/20 group-[.active]:ring-4 ring-amber-400/20 transition-all">1</div>
+					<span class="text-[10px] font-bold text-amber-400 uppercase tracking-widest text-center leading-tight">{t('book.stepService')}</span>
+				</div>
+				<div class="step-indicator flex flex-col items-center gap-2 group" data-step="2">
+					<div class="h-10 w-10 rounded-full bg-[#1a1a1a] text-slate-500 flex items-center justify-center font-bold text-sm border border-white/10 transition-all">2</div>
+					<span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest text-center leading-tight">{t('book.stepBarber')}</span>
+				</div>
+				<div class="step-indicator flex flex-col items-center gap-2 group" data-step="3">
+					<div class="h-10 w-10 rounded-full bg-[#1a1a1a] text-slate-500 flex items-center justify-center font-bold text-sm border border-white/10 transition-all">3</div>
+					<span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest text-center leading-tight">{t('book.stepTime')}</span>
+				</div>
+				<div class="step-indicator flex flex-col items-center gap-2 group" data-step="4">
+					<div class="h-10 w-10 rounded-full bg-[#1a1a1a] text-slate-500 flex items-center justify-center font-bold text-sm border border-white/10 transition-all">4</div>
+					<span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest text-center leading-tight">{t('book.stepConfirm')}</span>
+				</div>
+			</div>
+
+			<div id="bookingFlow" class="relative" data-lang={lang} data-t-loading={t('book.loadingServices')} data-t-finding={t('book.findingBarbers')} data-t-nopref={t('book.noPreference')} data-t-first={t('book.firstAvailable')}>
+				<!-- Step 1: Branch & Service -->
+				<div id="step1" class="step-pane animate-in fade-in slide-in-from-right-4 duration-500">
+					<div class="grid grid-cols-1 md:grid-cols-2 gap-10">
+						<div class="space-y-6">
+							<h4 class="text-lg font-bold text-white mb-6 flex items-center gap-2">
+								<span class="text-amber-400">1.</span> {t('book.selectBranch')}
+							</h4>
+							<div class="space-y-3">
+								{branches.map((b: any) => (
+									<label class="block cursor-pointer group">
+										<input type="radio" name="branch_id" value={b.id} class="hidden peer" />
+										<div class="p-6 bg-white/5 border border-white/10 rounded-2xl peer-checked:border-amber-400 peer-checked:bg-amber-400/5 transition-all group-hover:bg-white/[0.08]">
+											<div class="font-bold text-white group-hover:text-amber-400 transition-colors uppercase tracking-tight">{lang === 'am' && b.name_am ? b.name_am : b.name_en}</div>
+											<div class="text-xs text-slate-500 mt-1">{lang === 'am' && b.address_am ? b.address_am : b.address_en}</div>
+										</div>
+									</label>
+								))}
+							</div>
+						</div>
+
+						<div class="space-y-6">
+							<h4 class="text-lg font-bold text-white mb-6 flex items-center gap-2">
+								<span class="text-amber-400">2.</span> {t('book.chooseService')}
+							</h4>
+							<div id="servicesList" class="space-y-3 opacity-50 pointer-events-none transition-opacity">
+								<p class="text-slate-500 italic text-sm">{t('book.plsSelectBranch')}</p>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<!-- Step 2: Barber Selection -->
+				<div id="step2" class="step-pane hidden animate-in fade-in slide-in-from-right-4 duration-500">
+					<h4 class="text-lg font-bold text-white mb-8 flex items-center gap-2">
+						<span class="text-amber-400">3.</span> {t('book.selectBarber')}
+					</h4>
+					<div id="barberList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+						<!-- Dynamic Barbers -->
+					</div>
+				</div>
+
+				<!-- Step 3: Date & Time -->
+				<div id="step3" class="step-pane hidden animate-in fade-in slide-in-from-right-4 duration-500">
+                    <h4 class="text-lg font-bold text-white mb-8 flex items-center gap-2">
+						<span class="text-amber-400">4.</span> {t('book.chooseDateTime')}
+					</h4>
+					<div class="grid grid-cols-1 md:grid-cols-2 gap-10">
+                        <div class="bg-white/5 p-6 rounded-3xl border border-white/10">
+                            <input type="date" id="datePicker" class="w-full bg-transparent text-white focus:outline-none" />
+                        </div>
+                        <div id="timeSlots" class="grid grid-cols-3 gap-3">
+                            <!-- Dynamic Time Slots -->
+                        </div>
+                    </div>
+                </div>
+
+				<!-- Step 4: Contact & Finalize -->
+				<div id="step4" class="step-pane hidden animate-in fade-in slide-in-from-right-4 duration-500">
+                    <div class="max-w-md mx-auto space-y-8">
+                        <div class="bg-white/5 p-8 rounded-3xl border border-white/10 space-y-6">
+                            <h4 class="text-xl font-bold text-white text-center">{t('book.contactDetails')}</h4>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">{t('book.yourName')}</label>
+                                <input type="text" id="customerName" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-amber-400 outline-none transition-all" placeholder="John Doe" />
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">{t('book.phoneNumber')}</label>
+                                <input type="tel" id="customerPhone" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-amber-400 outline-none transition-all" placeholder="+251 ..." />
+                            </div>
+                        </div>
+                        <button id="finalizeBtn" class="w-full bg-amber-400 text-black py-4 rounded-2xl font-black text-lg shadow-xl shadow-amber-400/20 hover:scale-[1.02] active:scale-[0.98] transition-all">{t('book.submit')}</button>
+                    </div>
+                </div>
+			</div>
+
+			<div class="mt-16 flex justify-between">
+				<button id="prevBtn" class="hidden text-slate-500 font-bold hover:text-white transition-colors">&larr; {t('book.prev')}</button>
+				<button id="nextBtn" class="ml-auto bg-white/5 text-white border border-white/10 px-8 py-3 rounded-xl font-bold hover:bg-white/10 transition-all disabled:opacity-30 disabled:pointer-events-none">{t('book.next')}</button>
+			</div>
+		</div>
+	</section>
+</MainLayout>
+
+<script>
+	const params = new URLSearchParams(window.location.search);
+	let currentStep = 1;
+	let bookingData = {
+		branch_id: params.get('branch') || '',
+		service_id: '',
+		employee_id: params.get('barber') || '',
+		appointment_datetime: '',
+		customer_name: '',
+		customer_phone: ''
+	};
+
+	document.addEventListener('DOMContentLoaded', () => {
+		if (bookingData.branch_id) {
+			const branchInput = document.querySelector(`input[name="branch_id"][value="${bookingData.branch_id}"]`) as HTMLInputElement;
+			if (branchInput) {
+				branchInput.checked = true;
+				branchInput.dispatchEvent(new Event('change'));
+			}
+		}
+	});
+
+	const steps = ['step1', 'step2', 'step3', 'step4'];
+	
+	function setStep(n: number) {
+		document.getElementById(steps[currentStep-1])?.classList.add('hidden');
+		document.querySelectorAll('.step-indicator').forEach((el, i) => {
+			if (i < n) {
+				el.classList.add('active');
+				el.querySelector('div')?.classList.remove('bg-[#1a1a1a]', 'text-slate-500');
+				el.querySelector('div')?.classList.add('bg-amber-400', 'text-black');
+			} else {
+				el.classList.remove('active');
+				el.querySelector('div')?.classList.add('bg-[#1a1a1a]', 'text-slate-500');
+				el.querySelector('div')?.classList.remove('bg-amber-400', 'text-black');
+			}
+		});
+
+		currentStep = n;
+		document.getElementById(steps[n-1])?.classList.remove('hidden');
+		
+		document.getElementById('prevBtn')?.classList.toggle('hidden', n === 1);
+		document.getElementById('nextBtn')?.classList.toggle('hidden', n === 4);
+		
+		validateStep();
+	}
+
+	function validateStep() {
+		const nextBtn = document.getElementById('nextBtn') as HTMLButtonElement;
+		let valid = false;
+		if (currentStep === 1) valid = !!bookingData.branch_id && !!bookingData.service_id;
+		if (currentStep === 2) valid = true; // Barber is optional
+		if (currentStep === 3) valid = !!bookingData.appointment_datetime;
+		nextBtn.disabled = !valid;
+	}
+
+	const bookingFlow = document.getElementById('bookingFlow');
+	const curLang = bookingFlow?.getAttribute('data-lang') === 'am' ? 'am' : 'en';
+	const tLoad = bookingFlow?.getAttribute('data-t-loading') || 'Loading...';
+	const tFind = bookingFlow?.getAttribute('data-t-finding') || 'Finding...';
+	const tNoPref = bookingFlow?.getAttribute('data-t-nopref') || 'No Preference';
+	const tFirst = bookingFlow?.getAttribute('data-t-first') || 'First Available';
+
+	// Branch Selection
+	document.querySelectorAll('input[name="branch_id"]').forEach(input => {
+		input.addEventListener('change', async (e) => {
+			const bid = (e.target as HTMLInputElement).value;
+			bookingData.branch_id = bid;
+			
+			// Load Services for this branch
+			const svcList = document.getElementById('servicesList');
+			svcList?.classList.remove('opacity-50', 'pointer-events-none');
+			svcList!.innerHTML = `<p class="text-amber-400 animate-pulse">${tLoad}</p>`;
+			
+			const res = await fetch(`/api/services?branch_id=${bid}`);
+			const services = await res.json();
+			
+			svcList!.innerHTML = services.map((s: any) => `
+				<label class="block cursor-pointer group">
+					<input type="radio" name="service_id" value="${s.id}" class="hidden peer" />
+					<div class="p-4 bg-white/5 border border-white/10 rounded-2xl peer-checked:border-amber-400 peer-checked:bg-amber-400/5 transition-all">
+						<div class="flex justify-between items-center">
+							<div>
+								<div class="font-bold text-white text-sm uppercase tracking-tight">${curLang === 'am' && s.name_am ? s.name_am : s.name_en}</div>
+								<div class="text-[10px] text-slate-500 mt-0.5">${s.duration_minutes} min</div>
+							</div>
+							<div class="font-mono text-amber-400 font-bold text-xs">${s.price_etb} ETB</div>
+						</div>
+					</div>
+				</label>
+			`).join('');
+			
+			svcList!.querySelectorAll('input').forEach(i => i.addEventListener('change', (ev) => {
+				bookingData.service_id = (ev.target as HTMLInputElement).value;
+				validateStep();
+			}));
+		});
+	});
+
+	// Barber Selection
+	async function loadBarbers() {
+		const list = document.getElementById('barberList');
+		list!.innerHTML = `<p class="col-span-full text-amber-400 animate-pulse">${tFind}</p>`;
+		const res = await fetch(`/api/employees?branch_id=${bookingData.branch_id}`);
+		const barbers = await res.json();
+		
+		list!.innerHTML = `
+			<label class="block cursor-pointer group">
+				<input type="radio" name="employee_id" value="" class="hidden peer" ${!bookingData.employee_id ? 'checked' : ''} />
+				<div class="h-full p-6 bg-white/5 border border-white/10 rounded-2xl peer-checked:border-amber-400 peer-checked:bg-amber-400/5 transition-all text-center">
+					<div class="h-16 w-16 bg-white/10 rounded-full mx-auto mb-4 flex items-center justify-center text-2xl">✨</div>
+					<div class="font-bold text-white">${tNoPref}</div>
+					<div class="text-[10px] text-slate-500 mt-1 uppercase tracking-widest">${tFirst}</div>
+				</div>
+			</label>
+		` + barbers.map((b: any) => `
+			<label class="block cursor-pointer group">
+				<input type="radio" name="employee_id" value="${b.id}" class="hidden peer" ${bookingData.employee_id == b.id ? 'checked' : ''} />
+				<div class="h-full p-6 bg-white/5 border border-white/10 rounded-2xl peer-checked:border-amber-400 peer-checked:bg-amber-400/5 transition-all text-center">
+					<div class="h-16 w-16 bg-white/10 rounded-full mx-auto mb-4 overflow-hidden">
+						${b.headshot_url ? `<img src="${b.headshot_url}" class="w-full h-full object-cover" />` : `<div class="w-full h-full flex items-center justify-center font-bold text-slate-500">${b.full_name.charAt(0)}</div>`}
+					</div>
+					<div class="font-bold text-white">${b.full_name}</div>
+					<div class="text-[10px] text-amber-400 mt-1 uppercase tracking-widest font-bold">${b.specialties || 'Professional'}</div>
+				</div>
+			</label>
+		`).join('');
+
+		list!.querySelectorAll('input').forEach(i => i.addEventListener('change', (ev) => {
+			bookingData.employee_id = (ev.target as HTMLInputElement).value;
+		}));
+	}
+
+	// Schedule Logic (Simplified for now)
+	const datePicker = document.getElementById('datePicker') as HTMLInputElement;
+	const timeSlots = document.getElementById('timeSlots');
+    const today = new Date().toISOString().split('T')[0];
+    datePicker.min = today;
+
+    datePicker.addEventListener('change', () => {
+        timeSlots!.innerHTML = ['09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00', '17:00'].map(t => `
+            <button class="time-btn p-3 bg-white/5 border border-white/10 rounded-xl text-white text-xs font-bold hover:border-amber-400 transition-all" data-time="${t}">
+                ${t}
+            </button>
+        `).join('');
+        
+        document.querySelectorAll('.time-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('bg-amber-400', 'text-black'));
+                btn.classList.add('bg-amber-400', 'text-black');
+                bookingData.appointment_datetime = `${datePicker.value} ${btn.getAttribute('data-time')}:00`;
+                validateStep();
+            });
+        });
+    });
+
+	document.getElementById('nextBtn')?.addEventListener('click', () => {
+		if (currentStep === 1) loadBarbers();
+		setStep(currentStep + 1);
+	});
+	document.getElementById('prevBtn')?.addEventListener('click', () => setStep(currentStep - 1));
+
+    // Finalize
+    document.getElementById('finalizeBtn')?.addEventListener('click', async () => {
+        const btn = document.getElementById('finalizeBtn') as HTMLButtonElement;
+        btn.disabled = true;
+        btn.textContent = 'Processing...';
+
+        bookingData.customer_name = (document.getElementById('customerName') as HTMLInputElement).value;
+        bookingData.customer_phone = (document.getElementById('customerPhone') as HTMLInputElement).value;
+
+        const res = await fetch('/api/reservations', {
+            method: 'POST',
+            body: JSON.stringify(bookingData),
+            headers: { 'Content-Type': 'application/json' }
+        });
+
+        if (res.ok) {
+            window.location.href = '/book/success';
+        } else {
+            alert('Booking failed. Please try again.');
+            btn.disabled = false;
+            btn.textContent = 'Submit Booking';
+        }
+    });
+
+</script>
+
+<style>
+	.step-pane.hidden { display: none; }
+	.shadow-soft { box-shadow: 0 4px 14px 0 rgba(0, 0, 0, 0.05); }
+	
+	@keyframes fadeIn {
+		from { opacity: 0; transform: translateX(20px); }
+		to { opacity: 1; transform: translateX(0); }
+	}
+	.animate-in {
+		animation: fadeIn 0.5s ease-out forwards;
+	}
+</style>

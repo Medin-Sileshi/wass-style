@@ -1,0 +1,246 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const user = Astro.locals.user;
+if (!user || user.role !== 'super_admin') {
+  return Astro.redirect('/admin/login');
+}
+
+const runtime = (Astro.locals as any).runtime;
+const DB = runtime.env.DB;
+
+// Fetch all branches
+const { results: branches } = await DB.prepare('SELECT * FROM branches ORDER BY name_en ASC').all();
+---
+
+<AdminLayout title="Manage Branches">
+	<div class="mb-8 flex justify-between items-end">
+		<div>
+			<p class="text-slate-500 text-sm mb-1">Manage the locations of your barbershop empire.</p>
+			<h3 class="text-xl font-bold text-slate-900">All Branches</h3>
+		</div>
+		<button id="openAddModal" class="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2.5 rounded-lg text-sm font-bold shadow-lg shadow-emerald-600/20 transition-all flex items-center gap-2">
+			<span>+</span> Add New Branch
+		</button>
+	</div>
+
+	<div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+		<div class="overflow-x-auto">
+			<table class="w-full text-left text-sm">
+				<thead class="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-widest font-bold">
+					<tr>
+						<th class="px-6 py-4">Branch Name</th>
+						<th class="px-6 py-4">Location</th>
+						<th class="px-6 py-4">Contact</th>
+						<th class="px-6 py-4 text-center">Status</th>
+						<th class="px-6 py-4 text-right">Actions</th>
+					</tr>
+				</thead>
+				<tbody class="divide-y divide-slate-50">
+					{branches.map((branch: any) => (
+						<tr class="hover:bg-slate-50/50 transition-colors">
+							<td class="px-6 py-4">
+								<div class="font-bold text-slate-900">{branch.name_en}</div>
+								<div class="text-xs text-slate-400 mt-0.5">{branch.name_am}</div>
+							</td>
+							<td class="px-6 py-4">
+								<div class="text-slate-600 max-w-xs truncate">{branch.address_en}</div>
+								<div class="text-[10px] text-slate-400 font-mono mt-1">{branch.latitude}, {branch.longitude}</div>
+							</td>
+							<td class="px-6 py-4">
+								<div class="flex items-center gap-2 mb-1">
+									<span class="text-slate-400">📞</span>
+									<span class="text-slate-600">{branch.phone_number}</span>
+								</div>
+								<div class="flex items-center gap-2">
+									<span class="text-emerald-500">💬</span>
+									<span class="text-slate-600">{branch.whatsapp_number}</span>
+								</div>
+							</td>
+							<td class="px-6 py-4 text-center">
+								<label class="relative inline-flex items-center cursor-pointer justify-center">
+									<input type="checkbox" checked={branch.reservations_enabled === 1} class="sr-only peer toggle-reservations" data-id={branch.id}>
+									<div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+								</label>
+							</td>
+							<td class="px-6 py-4 text-right">
+								<div class="flex justify-end gap-2">
+									<a href={`/admin/branches/${branch.id}/photos`} class="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-all rounded-lg" title="Manage Photos">=��+n+�</a>
+									<button class="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-all rounded-lg edit-branch" data-id={branch.id}>
+										✏️
+									</button>
+									<button class="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 transition-all rounded-lg delete-branch" data-id={branch.id}>
+										🗑️
+									</button>
+								</div>
+							</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</div>
+	</div>
+
+	<!-- Add/Edit Branch Modal -->
+	<div id="branchModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+		<div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-300">
+			<div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+				<h4 id="modalTitle" class="text-xl font-bold text-slate-900">Add New Branch</h4>
+				<button id="closeModal" class="text-slate-400 hover:text-slate-900 transition-colors text-2xl">&times;</button>
+			</div>
+			
+			<form id="branchForm" class="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 max-h-[70vh] overflow-y-auto">
+				<input type="hidden" name="id" id="branchId" />
+				
+				<div class="space-y-4">
+					<h5 class="text-xs font-bold text-slate-400 uppercase tracking-widest border-b pb-2">General Info</h5>
+					<div>
+						<label class="block text-sm font-semibold text-slate-700 mb-1">Name (English)</label>
+						<input type="text" name="name_en" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+					</div>
+					<div>
+						<label class="block text-sm font-semibold text-slate-700 mb-1">Name (Amharic)</label>
+						<input type="text" name="name_am" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+					</div>
+					<div>
+						<label class="block text-sm font-semibold text-slate-700 mb-1">Address (English)</label>
+						<textarea name="address_en" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all rows-2"></textarea>
+					</div>
+				</div>
+
+				<div class="space-y-4">
+					<h5 class="text-xs font-bold text-slate-400 uppercase tracking-widest border-b pb-2">Coordinates & Contact</h5>
+					<div class="grid grid-cols-2 gap-4">
+						<div>
+							<label class="block text-sm font-semibold text-slate-700 mb-1">Latitude</label>
+							<input type="number" step="any" name="latitude" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+						</div>
+						<div>
+							<label class="block text-sm font-semibold text-slate-700 mb-1">Longitude</label>
+							<input type="number" step="any" name="longitude" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+						</div>
+					</div>
+					<div>
+						<label class="block text-sm font-semibold text-slate-700 mb-1">Phone Number</label>
+						<input type="text" name="phone_number" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+					</div>
+					<div>
+						<label class="block text-sm font-semibold text-slate-700 mb-1">WhatsApp Number</label>
+						<input type="text" name="whatsapp_number" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+					</div>
+				</div>
+
+				<div class="col-span-full space-y-4 pt-2">
+					<h5 class="text-xs font-bold text-slate-400 uppercase tracking-widest border-b pb-2">Telegram & Hours</h5>
+					<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+						<div>
+							<label class="block text-sm font-semibold text-slate-700 mb-1">Telegram Chat ID</label>
+							<input type="text" name="telegram_chat_id" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+						</div>
+						<div class="grid grid-cols-2 gap-2">
+							<div>
+								<label class="block text-sm font-semibold text-slate-700 mb-1">Open</label>
+								<input type="time" name="hours_open" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+							</div>
+							<div>
+								<label class="block text-sm font-semibold text-slate-700 mb-1">Close</label>
+								<input type="time" name="hours_close" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-500 transition-all" />
+							</div>
+						</div>
+					</div>
+				</div>
+				
+				<div class="col-span-full pt-6 flex justify-end gap-3">
+					<button type="button" id="cancelModal" class="px-6 py-2.5 text-sm font-bold text-slate-500 hover:text-slate-900 transition-colors">Cancel</button>
+					<button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-2.5 rounded-lg text-sm font-bold shadow-lg shadow-emerald-600/20 transition-all">Save Branch</button>
+				</div>
+			</form>
+		</div>
+	</div>
+</AdminLayout>
+
+<script define:vars={{ branches }}>
+	window.SERVER_BRANCHES = branches;
+</script>
+
+<script>
+	const modal = document.getElementById('branchModal');
+	const form = document.getElementById('branchForm') as HTMLFormElement;
+	const openBtn = document.getElementById('openAddModal');
+	const closeBtn = document.getElementById('closeModal');
+	const cancelBtn = document.getElementById('cancelModal');
+	const titleEl = document.getElementById('modalTitle');
+
+	function toggleModal(show: boolean) {
+		modal?.classList.toggle('hidden', !show);
+		if (!show) form.reset();
+	}
+
+	openBtn?.addEventListener('click', () => {
+		if (titleEl) titleEl.textContent = 'Add New Branch';
+		(document.getElementById('branchId') as HTMLInputElement).value = '';
+		toggleModal(true);
+	});
+
+	closeBtn?.addEventListener('click', () => toggleModal(false));
+	cancelBtn?.addEventListener('click', () => toggleModal(false));
+
+	// Edit Branch
+	document.querySelectorAll('.edit-branch').forEach(btn => {
+		btn.addEventListener('click', () => {
+			const id = btn.getAttribute('data-id');
+			const branch = (window as any).SERVER_BRANCHES.find((b: any) => String(b.id) === String(id)) || {};
+			if (titleEl) titleEl.textContent = 'Edit Branch: ' + branch.name_en;
+			
+			Object.entries(branch).forEach(([key, value]) => {
+				const input = form.querySelector(`[name="${key}"]`) as HTMLInputElement | undefined;
+				if (input) input.value = value ? String(value) : '';
+			});
+			
+			toggleModal(true);
+		});
+	});
+
+	// Toggle Reservations
+	document.querySelectorAll('.toggle-reservations').forEach(input => {
+		input.addEventListener('change', async (e) => {
+			const target = e.target as HTMLInputElement;
+			const id = target.getAttribute('data-id');
+			await fetch(`/api/branches/${id}`, {
+				method: 'PUT',
+				body: JSON.stringify({ reservations_enabled: target.checked ? 1 : 0 }),
+				headers: { 'Content-Type': 'application/json' }
+			});
+		});
+	});
+
+	// Save Branch
+	form?.addEventListener('submit', async (e) => {
+		e.preventDefault();
+		const formData = new FormData(form);
+		const data = Object.fromEntries(formData);
+		const id = data.id;
+
+		const method = id ? 'PUT' : 'POST';
+		const url = id ? `/api/branches/${id}` : '/api/branches';
+
+		const res = await fetch(url, {
+			method,
+			body: JSON.stringify(data),
+			headers: { 'Content-Type': 'application/json' }
+		});
+
+		if (res.ok) window.location.reload();
+	});
+
+	// Delete Branch
+	document.querySelectorAll('.delete-branch').forEach(btn => {
+		btn.addEventListener('click', async () => {
+			if (confirm('Are you sure you want to delete this branch? This action cannot be undone.')) {
+				const id = btn.getAttribute('data-id');
+				const res = await fetch(`/api/branches/${id}`, { method: 'DELETE' });
+				if (res.ok) window.location.reload();
+			}
+		});
+	});
+</script>
